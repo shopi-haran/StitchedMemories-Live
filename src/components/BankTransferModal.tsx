@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Banknote, CheckCircle2, AlertCircle, Loader2, Copy, Check } from 'lucide-react';
 import { useModalStack } from '../hooks/useModalStack';
 import { LkrPriceDisplay } from './LkrPriceDisplay';
-import { shortOrderRef } from '../utils/currency';
+import { shortOrderRef, bankReference } from '../utils/currency';
 import { fetchBankTransferDetails, setBankTransferClaim, claimSubscriptionTransfer, uploadPaymentProof } from '../lib/supabase';
 
 export interface BankTransferModalProps {
@@ -37,10 +37,21 @@ export const BankTransferModal: React.FC<BankTransferModalProps> = ({
   const [copiedRef, setCopiedRef] = useState(false);
 
   const isOrderMode = Boolean(order);
-  const orderRawId = order?.raw_order_id || order?.id;
-  const paymentRef = isOrderMode
-    ? `SM-${shortOrderRef(orderRawId)}`
-    : `SM-SUB-${shortOrderRef(user?.id)}`;
+  const paymentRef = isOrderMode ? bankReference(order) : bankReference(undefined, user?.id);
+  const isSubscriptionPayment = !isOrderMode && tier;
+
+  const orderTypeLabel = order ? (
+    order.order_type === 'custom_stitched' ? 'Custom Stitched Keepsake' :
+    order.order_type === 'custom_kit_converter' ? 'Custom Kit (Converter)' :
+    order.order_type === 'custom_kit_assisted' ? 'Assisted Kit Request' :
+    order.order_type === 'store' ? 'Store Purchase' :
+    (order.order_type || 'Custom Order').replace(/_/g, ' ')
+  ) : '';
+
+  const payingWhat = order ? (
+    order.payment_status === 'deposit_paid' ? 'Balance' :
+    (order.order_type === 'custom_stitched' ? '50% advance' : 'Full payment')
+  ) : '';
 
   useEffect(() => {
     if (isOpen) {
@@ -185,13 +196,29 @@ export const BankTransferModal: React.FC<BankTransferModalProps> = ({
                   usdClassName="text-xs text-[#5A6659]"
                 />
               </div>
-              {tier && (
+              {isSubscriptionPayment && (
                 <div className="flex items-center justify-between pt-2 border-t border-[#E8E1D2]">
                   <span className="text-xs text-[#5A6659]">Plan & Billing Period</span>
                   <span className="text-xs font-bold text-[#1D231E] capitalize">
                     {tier} ({period || 'monthly'})
                   </span>
                 </div>
+              )}
+              {order && (
+                <>
+                  <div className="flex items-center justify-between pt-2 border-t border-[#E8E1D2]">
+                    <span className="text-xs text-[#5A6659]">Order</span>
+                    <span className="text-xs font-bold text-[#1D231E]">
+                      #{shortOrderRef(order.raw_order_id || order.id)} · {orderTypeLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-[#E8E1D2]">
+                    <span className="text-xs text-[#5A6659]">Paying</span>
+                    <span className="text-xs font-bold text-[#E06C38]">
+                      {payingWhat}
+                    </span>
+                  </div>
+                </>
               )}
               <div className="flex items-center justify-between pt-2 border-t border-[#E8E1D2]">
                 <span className="text-xs text-[#5A6659]">Payment Reference Code</span>
