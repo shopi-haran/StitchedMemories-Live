@@ -314,5 +314,63 @@ export function shortOrderRef(id: string | number | undefined | null): string {
   return clean.slice(-8).toUpperCase();
 }
 
+/**
+ * Helper to format payment amounts and dates for orders.
+ */
+export function getOrderPaymentDisplay(order: any): { paidText: string; advanceText: string; remainingText: string; hasPayment: boolean; amountPaid: number } {
+  if (!order) return { paidText: '', advanceText: '', remainingText: '', hasPayment: false, amountPaid: 0 };
+  const amountPaid = Number(order.amount_paid_lkr || 0);
+  const totalAmount = Number(order.total_amount || order.quoted_price || order.quote?.total_amount || 0);
+  const paymentStatus = (order.payment_status || '').toLowerCase();
+  const hasPayment = amountPaid > 0 || paymentStatus === 'deposit_paid' || paymentStatus === 'paid' || paymentStatus === 'confirmed';
+
+  const paidDateStr = order.balance_paid_at || order.deposit_paid_at || order.updated_at;
+  const dateFormatted = paidDateStr ? new Date(paidDateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+
+  const paidText = amountPaid > 0 
+    ? `Paid: ${formatLkrPrice(amountPaid)}${dateFormatted ? ` on ${dateFormatted}` : ''}`
+    : '';
+
+  const isCustomStitched = (order.order_type || '').toLowerCase() === 'custom_stitched' || 
+    (order.title || '').toLowerCase().includes('stitched') ||
+    (order.request_details?.order_type || '').toLowerCase() === 'custom_stitched';
+
+  let advanceText = '';
+  let remainingText = '';
+
+  if (isCustomStitched && amountPaid > 0) {
+    advanceText = `Advance paid: ${formatLkrPrice(amountPaid)}${dateFormatted ? ` on ${dateFormatted}` : ''}`;
+    const remaining = Math.max(0, totalAmount - amountPaid);
+    remainingText = `Remaining: ${formatLkrPrice(remaining)}`;
+  }
+
+  return { paidText, advanceText, remainingText, hasPayment, amountPaid };
+}
+
+/**
+ * Returns the bank reference code for an order or subscription user.
+ * Format for orders: SM-ORD-<TYPE>-<SHORT> where TYPE is STITCH, KIT, STORE, or OTHER.
+ * Format for subscriptions: SM-SUB-<SHORT>
+ */
+export function bankReference(order: any, userId?: string): string {
+  if (!order) {
+    return `SM-SUB-${shortOrderRef(userId)}`;
+  }
+  const rawId = order.raw_order_id || order.id || order.order_id;
+  const shortId = shortOrderRef(rawId);
+  const oType = (order.order_type || order.request_details?.order_type || '').toLowerCase();
+  
+  let typeCode = 'OTHER';
+  if (oType.includes('custom_stitched') || oType.includes('stitched')) {
+    typeCode = 'STITCH';
+  } else if (oType.includes('custom_kit') || oType.includes('converter') || oType.includes('assisted')) {
+    typeCode = 'KIT';
+  } else if (oType.includes('store') || oType.includes('marketplace')) {
+    typeCode = 'STORE';
+  }
+
+  return `SM-ORD-${typeCode}-${shortId}`;
+}
+
 
 

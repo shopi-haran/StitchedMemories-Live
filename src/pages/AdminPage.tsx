@@ -67,7 +67,7 @@ import {
   fetchExchangeRate,
   updateExchangeRateInDb,
 } from '../lib/supabase';
-import { formatDualPrice, formatUsd, formatLkr, formatLkrPrice, formatOrderDualPrice } from '../utils/currency';
+import { formatDualPrice, formatUsd, formatLkr, formatLkrPrice, formatOrderDualPrice, bankReference } from '../utils/currency';
 import { LkrPriceDisplay } from '../components/LkrPriceDisplay';
 import { UserProfile } from '../context/AuthContext';
 import { BlogPost, ContactMessage, ContactMessageStatus, Product } from '../types';
@@ -442,13 +442,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
-        const matchesId = String(o.id || '').toLowerCase().includes(q);
+        const cleanQ = q.replace(/^#/, '');
+        const matchesId = String(o.id || '').toLowerCase().includes(cleanQ);
         const matchesTitle = String(o.title || '').toLowerCase().includes(q);
         const matchesCustomer = String(o.customer_name || '').toLowerCase().includes(q);
         const matchesEmail = String(o.customer_email || o.user_id || '').toLowerCase().includes(q);
         const matchesNotes = String(o.status_note || o.admin_notes || '').toLowerCase().includes(q);
         const matchesTracking = String(o.tracking_number || '').toLowerCase().includes(q);
-        return matchesId || matchesTitle || matchesCustomer || matchesEmail || matchesNotes || matchesTracking;
+        const refCode = bankReference(o).toLowerCase();
+        const shortRef = String(o.raw_order_id || o.id).replace(/^order_/, '').slice(-8).toLowerCase();
+        const matchesBankRef = refCode.includes(q) || shortRef.includes(cleanQ);
+
+        return matchesId || matchesTitle || matchesCustomer || matchesEmail || matchesNotes || matchesTracking || matchesBankRef;
       }
 
       return true;

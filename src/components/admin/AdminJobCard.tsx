@@ -24,7 +24,7 @@ import {
   Copy
 } from 'lucide-react';
 import { SupabaseStitchOrderRow } from '../../lib/supabase';
-import { resolveQuoteAmountToLkr, shortOrderRef } from '../../utils/currency';
+import { resolveQuoteAmountToLkr, shortOrderRef, getOrderPaymentDisplay, bankReference } from '../../utils/currency';
 import { DualPrice } from '../DualPrice';
 import { LkrPriceDisplay } from '../LkrPriceDisplay';
 
@@ -82,6 +82,7 @@ export const AdminJobCard: React.FC<AdminJobCardProps> = ({
   const deliveryAddress = details.delivery_address || details.address;
   const customerPhone = details.phone || details.delivery_phone || details.customer_phone;
   const customerNotes = details.customer_notes || details.instructions || details.notes || details.special_instructions;
+  const paymentInfo = getOrderPaymentDisplay(order);
 
   return (
     <div
@@ -136,9 +137,12 @@ export const AdminJobCard: React.FC<AdminJobCardProps> = ({
                   ? 'Custom Order Pattern'
                   : order.order_type || 'Custom Order'}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-mono font-bold text-[#1D231E]">
                   #{shortOrderRef(order.raw_order_id || order.id)}
+                </span>
+                <span className="text-[10px] font-mono font-bold bg-[#FAF6EE] text-[#E06C38] px-2 py-0.5 rounded border border-[#E8E1D2]">
+                  Ref: {bankReference(order)}
                 </span>
                 <span className="text-[10px] font-mono text-[#1D231E]/40" title="Full UUID">
                   ({order.raw_order_id || order.id})
@@ -204,6 +208,21 @@ export const AdminJobCard: React.FC<AdminJobCardProps> = ({
           )}
         </div>
       </div>
+
+      {paymentInfo.hasPayment && (
+        <div className="bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 rounded-xl text-xs text-emerald-900 space-y-1">
+          <div className="font-bold flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+            <span>{paymentInfo.paidText}</span>
+          </div>
+          {paymentInfo.advanceText && (
+            <div className="text-[11px] text-emerald-800 font-medium pl-5 space-y-0.5">
+              <div>{paymentInfo.advanceText}</div>
+              <div>{paymentInfo.remainingText}</div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Customer Revision Request Banner */}
       {isRevision && (

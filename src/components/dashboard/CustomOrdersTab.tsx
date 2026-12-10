@@ -48,7 +48,7 @@ import {
 } from '../../lib/supabase';
 import { StitchTrackerModal } from './StitchTrackerModal';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
-import { formatDualPrice, formatLkrPrice, formatOrderDualPrice, isBalanceDue, canShowPrices, sanitizeOrderForCustomer, isQuotePublished } from '../../utils/currency';
+import { formatDualPrice, formatLkrPrice, formatOrderDualPrice, isBalanceDue, canShowPrices, sanitizeOrderForCustomer, isQuotePublished, getOrderPaymentDisplay } from '../../utils/currency';
 import { DualPrice } from '../DualPrice';
 import { LkrPriceDisplay } from '../LkrPriceDisplay';
 import { PaymentGatewayModal } from '../PaymentGatewayModal';
@@ -900,6 +900,25 @@ export const CustomOrdersTab: React.FC<CustomOrdersTabProps> = ({ user, onOpenCo
                     {getStatusBadge(rawStatus)}
                   </div>
                 </div>
+
+                {(() => {
+                  const paymentInfo = getOrderPaymentDisplay(order);
+                  if (!paymentInfo.hasPayment) return null;
+                  return (
+                    <div className="bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 rounded-xl text-xs text-emerald-900 space-y-1">
+                      <div className="font-bold flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>{paymentInfo.paidText}</span>
+                      </div>
+                      {paymentInfo.advanceText && (
+                        <div className="text-[11px] text-emerald-800 font-medium pl-5 space-y-0.5">
+                          <div>{paymentInfo.advanceText}</div>
+                          <div>{paymentInfo.remainingText}</div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Live Stitch Progress Preview Bar: ONLY for custom_stitched when in_production or later */}
                 {isCustomStitched && ['in_production', 'in_progress', 'quality_check', 'completed', 'shipped', 'delivered'].includes(rawStatus) && (

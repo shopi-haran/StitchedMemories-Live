@@ -1418,11 +1418,21 @@ export async function submitAdminQuote(
     admin_notes: string;
     item_price?: number;
   }
-): Promise<{ success: boolean; error?: any }> {
+): Promise<{ success: boolean; data?: any; error?: any }> {
   try {
     const rawId = typeof orderId === 'string' && orderId.startsWith('order_')
       ? orderId.replace('order_', '')
       : orderId;
+
+    // Check existing order status (Requirement 2)
+    const { data: existingOrder } = await supabase
+      .from('orders')
+      .select('fulfillment_status')
+      .eq('id', rawId)
+      .maybeSingle();
+
+    const currentStatus = (existingOrder?.fulfillment_status || 'pending_quote').toLowerCase();
+    const isPending = currentStatus === 'pending_quote' || currentStatus === 'received';
 
     const normalizedLineItems = (quoteData.line_items || []).map((item, idx) => {
       const q = typeof item.quantity === 'number' ? item.quantity : (parseFloat(String(item.quantity)) || 0);
@@ -1464,7 +1474,7 @@ export async function submitAdminQuote(
       discount_amount: Number(discountAmount.toFixed(2)),
       delivery_charge: Number(deliveryCharge.toFixed(2)),
       total_amount: Number(calculatedTotal.toFixed(2)),
-      item_price: Number((itemsSubtotal + craftingCharge).toFixed(2)), // legacy fallback
+      item_price: Number((itemsSubtotal + craftingCharge).toFixed(2)),
       admin_notes: quoteData.admin_notes || '',
       quoted_at: new Date().toISOString(),
     };
@@ -1473,44 +1483,45 @@ export async function submitAdminQuote(
       ? `Quote Ready: ${quoteData.admin_notes}`
       : 'Your custom quote is ready! Review the quote details and click Confirm Order to proceed.';
 
+    // Requirement 1: write ONLY quote-related columns. Never write payment fields.
     const payload: Record<string, any> = {
       quote: quoteJson,
       quoted_price: Number(calculatedTotal.toFixed(2)),
       total_amount: Number(calculatedTotal.toFixed(2)),
-      fulfillment_status: 'quoted',
       status_note: statusNoteText,
       admin_notes: quoteData.admin_notes || '',
       updated_at: new Date().toISOString(),
     };
 
+    // Requirement 2: set fulfillment_status to 'quoted' only when current status is 'pending_quote' or 'received'
+    if (isPending) {
+      payload.fulfillment_status = 'quoted';
+    }
+
     const updateResponse = await supabase
       .from('orders')
       .update(payload)
       .eq('id', rawId)
-      .select();
-
-    console.log('[submitAdminQuote] Full Supabase Response:', {
-      orderId,
-      rawId,
-      payload,
-      data: updateResponse.data,
-      error: updateResponse.error,
-      status: updateResponse.status,
-      statusText: updateResponse.statusText,
-      count: updateResponse.count,
-    });
+      .select()
+      .maybeSingle();
 
     if (updateResponse.error) {
       console.error('[submitAdminQuote] Supabase orders update error:', updateResponse.error);
       return { success: false, error: updateResponse.error };
     }
 
-    // Trigger local events
+    // Refetch fresh order data from database
+    const { data: refetchedOrder } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('id', rawId)
+      .maybeSingle();
+
     try {
-      window.dispatchEvent(new CustomEvent('orderUpdated', { detail: { orderId, quoteData } }));
+      window.dispatchEvent(new CustomEvent('orderUpdated', { detail: { orderId, order: refetchedOrder || updateResponse.data } }));
     } catch {}
 
-    return { success: true };
+    return { success: true, data: refetchedOrder || updateResponse.data };
   } catch (err: any) {
     console.error('[submitAdminQuote] Exception:', err);
     return { success: false, error: err };
@@ -1706,11 +1717,12 @@ export async function saveAdminOrderGeneratedPattern(
     if (threadReqs !== undefined) updateObj.thread_requirements = threadReqs;
     if (payload.photo_url !== undefined) updateObj.image_url = payload.photo_url;
 
-    const paymentStatus = existingOrder.payment_status || 'pending_quote';
+    const paymentStatus = (existingOrder.payment_status || '').toLowerCase();
+    const isPaid = paymentStatus === 'deposit_paid' || paymentStatus === 'paid' || Number(existingOrder.amount_paid_lkr) > 0;
     let warningMessage: string | undefined = undefined;
 
-    if (paymentStatus === 'deposit_paid' || paymentStatus === 'paid') {
-      warningMessage = 'This order already has a payment, so the thread list and prices were not changed. Edit the quote manually if needed.';
+    if (isPaid) {
+      warningMessage = 'Pattern saved. Prices were not changed because this order already has a payment.';
     } else {
       // Rebuild quote.line_items and totals when pending_quote
       const existingQuote = existingOrder.quote || currentDetails.quote || {};
